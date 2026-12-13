@@ -717,16 +717,28 @@ INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
     // The updater asking whether it may go ahead, from its own thread. It has
     // to be answered here: the engine table belongs to this thread, and a
     // question needs a window to go on.
+    //
+    // The answer goes back through DWLP_MSGRESULT, not the return value. This
+    // is a dialog procedure, and what it returns only says whether it handled
+    // the message: SendMessage hands the caller whatever DWLP_MSGRESULT holds,
+    // which is 0. Returning the answer directly, as this did, meant every
+    // update was told no - asked for or quiet, sessions running or not - and
+    // gave up with the download sitting in the temp folder. 0.6's first build
+    // with this question could therefore never update itself at all.
     if (msg == WM_APP_MAY_EXIT)
     {
-        if (wp) return ConfirmExitWhileRunning(dlg, true) ? 1 : 0;
-
-        // No question allowed, so this is an update installing itself quietly.
-        // It holds off while anything is running rather than stopping a
-        // recording nobody was told about - unless the setting that protects
-        // running sessions is switched off, in which case the user has already
-        // said this does not matter to them.
-        return (g_store.settings.confirmExit && AnySessionRunning()) ? 0 : 1;
+        bool may;
+        if (wp)
+            may = ConfirmExitWhileRunning(dlg, true);
+        else
+            // No question allowed, so this is an update installing itself
+            // quietly. It holds off while anything is running rather than
+            // stopping a recording nobody was told about - unless the setting
+            // that protects running sessions is switched off, in which case
+            // the user has already said this does not matter to them.
+            may = !(g_store.settings.confirmExit && AnySessionRunning());
+        SetWindowLongPtrW(dlg, DWLP_MSGRESULT, may ? 1 : 0);
+        return TRUE;
     }
 
     switch (msg)
