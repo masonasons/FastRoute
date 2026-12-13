@@ -80,7 +80,18 @@ public:
         // ask to be sent the audio. Shared, so that a machine already using
         // this port for something else does not stop the sender working for
         // the receivers it can reach.
-        if (!m_sock.Bind(m_set.port, true, nullptr))
+        //
+        // Only in FastRoute's own protocol, though, because only there does
+        // anybody ask. A VBAN sender bound to its port would be a second
+        // socket on the port a Net Receive block on this machine listens to -
+        // 6980 for both, by default - and a unicast packet to a port that two
+        // sockets share is handed to one of them, not both. The sender, which
+        // throws away anything that is not an ask, could take the receiver's
+        // audio, and the receiver heard nothing. So a VBAN sender sends from
+        // whatever port the system gives it, which VBAN does not mind: a
+        // receiver goes by the stream name.
+        m_takesAsks = (m_set.protocol == NP_FASTROUTE);
+        if (!m_sock.Bind(m_takesAsks ? m_set.port : 0, m_takesAsks, nullptr))
             m_takesAsks = false;
         if (m_set.Multicast())
         {
@@ -195,7 +206,7 @@ public:
                                     (unsigned long long)m_packets, kbps);
         if (m_set.addr && m_askers > 0)
             line += FormatW(L", and %d that asked", m_askers);
-        if (!m_takesAsks)
+        if (!m_takesAsks && m_set.protocol == NP_FASTROUTE)
             line += FormatW(L"; port %u was already taken, so receivers cannot "
                             L"ask this sender for the audio",
                             (unsigned)m_set.port);

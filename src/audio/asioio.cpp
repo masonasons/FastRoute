@@ -335,6 +335,8 @@ public:
             m_ring.reset(new Ring((size_t)RingFramesFor(got),
                                   (size_t)MaxBacklogFor(got),
                                   (size_t)TargetBacklogFor(got)));
+            // The interface's clock drains it and another device's fills it.
+            m_ring->SetHoldDrift(true);
             m_ring->PrimeSilence((size_t)PrimeFramesFor(got));
             g_hub.outRing = m_ring.get();
         }

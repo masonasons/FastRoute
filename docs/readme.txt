@@ -20,6 +20,6 @@ Finally, you can use alt up/down arrows to adjust the block you're focused on's 
 Press F2 on a block to give it a name of your own, which is handy when you have two of the same kind in one session.
 Both the session window and the sessions list have a read only field at the bottom telling you what's running and for how long, and if you're recording, how long for and how big the file is so far.
 FastRoute keeps its settings next to the program itself, so you can put the whole folder on a memory stick and take your sessions with you.
-Outside the session window, in the sessions list, you can use shift F10/applications key to modify some aspects of the session, like if this session should auto run on app startup or not. Additionally, you can use control R in the sessions window to run the currently focused session.
+Outside the session window, in the sessions list, you can use shift F10/applications key to modify some aspects of the session, like if this session should auto run on app startup or not. "Run at Startup" starts it every time; "Resume at Startup If It Was Running" starts it only if it was running when you last exited FastRoute, so exiting with a session going brings it back next time, and stopping it first doesn't. Additionally, you can use control R in the sessions window to run the currently focused session.
 Press control comma to open the settings.
 You may want to hide FastRoute into your system tray. You can do this. Press control H in the main window to hide. The default global hotkey is control alt R.

@@ -125,6 +125,12 @@ void Ring::Write(const float* src, size_t frames)
     m_framesIn.fetch_add(frames);
 }
 
+void Ring::SetHoldDrift(bool on)
+{
+    std::lock_guard<std::mutex> g(m_lock);
+    m_holdDrift = on;
+}
+
 void Ring::PrimeSilence(size_t frames)
 {
     std::lock_guard<std::mutex> g(m_lock);
@@ -196,12 +202,43 @@ size_t Ring::Read(float* dst, size_t frames)
     {
         m_measIn += arrived;
         m_measOut += frames;
+        m_depthSum += (double)m_count;
+        ++m_depthReads;
         if (m_measOut >= (unsigned long long)m_target * 50)   // roughly a second
         {
             double measured = (double)m_measIn / (double)m_measOut;
             double prev = m_ratioEst.load();
             m_ratioEst.store(prev + 0.25 * (measured - prev));
+            const double perRead = m_depthReads ? (double)m_measOut / m_depthReads : 0.0;
             m_measIn = m_measOut = 0;
+
+            // Drift, as opposed to jitter: the average depth over the window,
+            // not any one read, sitting well outside where it belongs, three
+            // windows running. A packet's worth of jitter averages out; two
+            // clocks pulling apart does not.
+            //
+            // Where it belongs is a band rather than a point, because nothing
+            // orders a WASAPI capture's packets against the reads: sampled
+            // just before a read, the depth is the cushion if the packet lands
+            // after the read and the cushion plus a read if it lands before,
+            // and either is right. So the band is that, with a quarter of the
+            // cushion either side as the margin. Not more at the bottom: a
+            // ring sampled at less than one read's worth runs dry during it,
+            // so a margin of half the 20 ms cushion put the edge exactly where
+            // a 10 ms read starts clicking, and a slow device drained the ring
+            // to clicks without ever crossing it. The top is kept under the
+            // ceiling, or a device with a long period would put it where the
+            // depth can never get to, the ceiling throwing audio away first.
+            if (m_holdDrift && m_depthReads)
+            {
+                const double avg = m_depthSum / (double)m_depthReads;
+                const double lo = (double)m_target * 0.75;
+                const double hi = (std::min)((double)m_target * 1.25 + perRead,
+                                             (double)m_maxBacklog * 0.85);
+                m_offWindows = (avg < lo || avg > hi) ? m_offWindows + 1 : 0;
+            }
+            m_depthSum = 0.0;
+            m_depthReads = 0;
         }
     }
 
@@ -217,6 +254,14 @@ size_t Ring::Read(float* dst, size_t frames)
     // is bit-for-bit passthrough, so an input running at our rate is left
     // completely alone.
     if (!m_engaged && m_glitches.load() > 4 && (est < 0.99 || est > 1.01))
+    {
+        m_engaged = true;
+        m_engagedFlag.store(true);
+    }
+    // Between two sound cards, a depth that has drifted is the proof: the
+    // clocks differ, and the correction - a quarter of one percent at most,
+    // far below hearing - holds the depth at the cushion from here on.
+    if (!m_engaged && m_holdDrift && m_offWindows >= 3)
     {
         m_engaged = true;
         m_engagedFlag.store(true);
@@ -295,6 +340,9 @@ void Ring::Clear()
     m_depth.store(0);
     m_frac = 0.0;
     m_measIn = m_measOut = 0;
+    m_depthSum = 0.0;
+    m_depthReads = 0;
+    m_offWindows = 0;
     m_engaged = false;
     m_engagedFlag.store(false);
     m_ratioEst.store(1.0);

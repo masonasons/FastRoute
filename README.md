@@ -1011,8 +1011,9 @@ asking afterwards was asking too late.
   **Update** or **Later**. Later changes nothing and keeps the download, so it
   costs nothing but the wait. Anything being recorded is closed properly
   first, so nothing already recorded is lost - but the sessions do not start
-  themselves again afterwards unless they are set to run at startup, and that
-  is the part worth knowing before saying yes.
+  themselves again afterwards unless they are set to run at startup, or to
+  resume at startup if they were running, and that is the part worth knowing
+  before saying yes.
 * **An update installing itself quietly** does not ask, because there is
   nobody there to answer and a dialog in front of somebody who did not ask for
   one is the thing the whole setting avoids. It holds off instead while
@@ -1667,7 +1668,7 @@ it, so one session can feed two destinations with different content:
 | Ctrl+,         | Settings                                  |
 | Ctrl+Shift+N   | New scheduled event                       |
 | Ctrl+Shift+O   | Open the session's recording folder       |
-| Menu           | Run at Startup, on the Session and context menus |
+| Menu           | Run at Startup, and Resume at Startup If It Was Running, on the Session and context menus |
 | F2             | Rename                                    |
 | Delete         | Delete                                    |
 | Ctrl+Z         | Undo deleting a session                   |
@@ -1840,6 +1841,18 @@ involved.
   and gives the loop something to hunt: consume slightly fast, starve, correct,
   overshoot. It engages only after a stream has genuinely broken continuity
   several times while measuring well away from our rate, and then stays on.
+  A ring between two sound cards - a capture device, a loopback, or a second
+  output fed by the master - has one more way in: its average depth sitting
+  well outside its working band for three seconds running. That is what two
+  crystals a few parts per million apart look like, and it is the case the
+  first rule could never catch, since a few parts per million is nowhere near
+  measuring "well away" - so the depth crept up to the ceiling and dropped
+  audio, or down to nothing and clicked, again and again for as long as the
+  session ran. The band is the cushion to the cushion plus one read, with half
+  the cushion again either side, because nothing orders a WASAPI packet against
+  the read and either side of it is right; a packet's jitter averages out over
+  a window, and drift does not. Network and stream rings keep only the first
+  rule, their depth moving by a whole packet all the time.
 
 Measured on the development machine: **35 ms steady, zero dropouts**, over
 repeated one-minute soaks with an application block, a microphone block, a gain
@@ -1962,6 +1975,20 @@ cannot start - most often because the application it captures has not launched
 yet - goes to the error log rather than a message box. FastRoute can easily come
 up before the applications it captures, and a dialog to dismiss at every login
 is the wrong way to say so.
+
+A session can instead be marked **Resume at Startup If It Was Running**, next
+to Run at Startup on the same menus. It starts when FastRoute launches only if
+it was running when FastRoute last exited - for a session that is on some days
+and off others, where "always" is wrong. Exiting with it running brings it back
+next time; stopping it first does not. Whether it is running is written to
+`sessions.json` the moment it starts and the moment somebody stops it, rather
+than at exit, so a crash, a power cut or an update leaves it right too; the
+stopping that exiting does is not counted as somebody stopping it. The two
+marks are exclusive, since "always" already covers "if it was running", and the
+Startup column says "If it was running" for this one. A session that fails to
+resume keeps its mark and is tried again at the next launch. An exported session
+never carries "it was running" with it, and nor does one put back by Ctrl+Z, so
+neither starts itself because of a run it had somewhere else.
 
 This does not make FastRoute itself launch with Windows. Put a shortcut to it in
 `shell:startup` for that; the two are deliberately separate, so marking a
@@ -2269,7 +2296,9 @@ not what someone unpacking a zip is holding.
 
 Sessions live in `%APPDATA%\FastRoute\sessions.json`, written through a temporary
 file and swapped into place so an interrupted write cannot truncate the
-document.
+document. Every step of the write is checked, and the temporary file flushed to
+the disk, before the swap: a disk that fills up halfway leaves a short temporary
+file, and swapping that in would lose the very document it was there to protect.
 
 ## Third party code
 

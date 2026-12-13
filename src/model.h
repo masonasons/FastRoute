@@ -643,9 +643,25 @@ struct Session
     int id = 0;                 // stable across reordering/deletion
     std::wstring name;
     bool autoRun = false;       // started when FastRoute launches
+    // Started when FastRoute launches only if it was running when FastRoute
+    // last exited - for a session that is on some days and off others, which
+    // "Run at Startup" would start every time. The two are exclusive in the
+    // menus; if a hand-edited document sets both, autoRun wins.
+    bool resumeRunning = false;
+    // Whether it was running when FastRoute last exited, or crashed. Set when
+    // the session is started and cleared when somebody stops it - never by
+    // the stopping that exiting does, which is the whole point. Written with
+    // the document, so a crash leaves it saying what was running.
+    bool wasRunning = false;
     Hotkey hotkey;              // starts and stops this session from anywhere
     std::vector<Block> blocks;  // pipeline order, kinds may interleave freely
 };
+
+// When a session starts by itself: "At startup", "If it was running", or
+// empty. The sessions list's Startup column says this.
+std::wstring StartupText(const Session& s);
+// Whether RunStartupSessions should start it.
+bool StartsAtLaunch(const Session& s);
 
 // Clears any of `b`'s hotkeys that something in `s` already answers to, and
 // returns how many were cleared.

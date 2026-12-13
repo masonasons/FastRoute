@@ -157,6 +157,7 @@ struct NameCtx
     const wchar_t* caption;
     const wchar_t* label;
     std::wstring   value;
+    bool           allowEmpty;
 };
 
 // ---------------------------------------------------------------------------
@@ -222,7 +223,7 @@ static INT_PTR CALLBACK NameDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
             wchar_t buf[256] = { 0 };
             GetDlgItemTextW(dlg, IDC_NAME_EDIT, buf, 256);
             std::wstring v = Trim(buf);
-            if (v.empty())
+            if (v.empty() && !ctx->allowEmpty)
             {
                 ErrorBox(dlg, L"Please type a name.");
                 SetFocus(GetDlgItem(dlg, IDC_NAME_EDIT));
@@ -239,9 +240,9 @@ static INT_PTR CALLBACK NameDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 bool PromptForName(HWND parent, const wchar_t* caption, const wchar_t* label,
-                   std::wstring& name)
+                   std::wstring& name, bool allowEmpty)
 {
-    NameCtx ctx{ caption, label, name };
+    NameCtx ctx{ caption, label, name, allowEmpty };
     INT_PTR r = DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_NAME), parent,
                                 NameDlgProc, reinterpret_cast<LPARAM>(&ctx));
     if (r != IDOK) return false;

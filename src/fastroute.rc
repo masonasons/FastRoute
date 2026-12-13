@@ -75,6 +75,7 @@ BEGIN
         MENUITEM "&Run\tCtrl+R",                 IDM_SESSION_RUN
         MENUITEM "S&top\tCtrl+R",                IDM_SESSION_STOP
         MENUITEM "Run at &Startup",              IDM_SESSION_AUTORUN
+        MENUITEM "Resume at Startup I&f It Was Running", IDM_SESSION_RESUME
         MENUITEM "Hot&key...",                   IDM_SESSION_HOTKEY
         MENUITEM SEPARATOR
         MENUITEM "Open &Recording Folder\tCtrl+Shift+O", IDM_SESSION_OPENDIR
@@ -133,6 +134,7 @@ BEGIN
         MENUITEM "&Run\tCtrl+R",                 IDM_SESS_RUN
         MENUITEM "S&top\tCtrl+R",                IDM_SESS_STOP
         MENUITEM "Run at &Startup",              IDM_SESSION_AUTORUN
+        MENUITEM "Resume at Startup I&f It Was Running", IDM_SESSION_RESUME
         MENUITEM "Hot&key...",                   IDM_SESSION_HOTKEY
         MENUITEM SEPARATOR
         MENUITEM "Open &Recording Folder\tCtrl+Shift+O", IDM_SESSION_OPENDIR
@@ -156,6 +158,7 @@ BEGIN
         MENUITEM "&Run\tCtrl+R",                 IDM_SESSION_RUN
         MENUITEM "S&top\tCtrl+R",                IDM_SESSION_STOP
         MENUITEM "Run at &Startup",              IDM_SESSION_AUTORUN
+        MENUITEM "Resume at Startup I&f It Was Running", IDM_SESSION_RESUME
         MENUITEM "Hot&key...",                   IDM_SESSION_HOTKEY
         MENUITEM SEPARATOR
         MENUITEM "Open &Recording Folder\tCtrl+Shift+O", IDM_SESSION_OPENDIR
@@ -193,6 +196,7 @@ BEGIN
         MENUITEM "R&un Session\tCtrl+R",         IDM_SESS_RUN
         MENUITEM "S&top Session\tCtrl+R",        IDM_SESS_STOP
         MENUITEM "Run at &Startup",              IDM_SESSION_AUTORUN
+        MENUITEM "Resume at Startup I&f It Was Running", IDM_SESSION_RESUME
         MENUITEM "Hot&key...",                   IDM_SESSION_HOTKEY
         MENUITEM SEPARATOR
         MENUITEM "Open &Recording Folder\tCtrl+Shift+O", IDM_SESSION_OPENDIR
@@ -208,6 +212,7 @@ BEGIN
         MENUITEM "R&un Session\tCtrl+R",         IDM_SESS_RUN
         MENUITEM "S&top Session\tCtrl+R",        IDM_SESS_STOP
         MENUITEM "Run at &Startup",              IDM_SESSION_AUTORUN
+        MENUITEM "Resume at Startup I&f It Was Running", IDM_SESSION_RESUME
         MENUITEM "Hot&key...",                   IDM_SESSION_HOTKEY
         MENUITEM SEPARATOR
         MENUITEM "Open &Recording Folder\tCtrl+Shift+O", IDM_SESSION_OPENDIR

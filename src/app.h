@@ -104,8 +104,10 @@ HACCEL AccelForWindow(HWND hwnd);
 HACCEL MainAccel();
 
 // ---- property dialogs -----------------------------------------------------
+// `allowEmpty` is for a block's own name, where clearing it means "call it by
+// its type again"; everywhere else an empty name is refused.
 bool PromptForName(HWND parent, const wchar_t* caption, const wchar_t* label,
-                   std::wstring& name);
+                   std::wstring& name, bool allowEmpty = false);
 bool EditBlockParams(HWND parent, Block& b);
 
 // Apply, on a block parameter dialog: everything closing it would do except

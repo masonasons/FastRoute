@@ -4,6 +4,7 @@
 #include "audio/audio.h"
 #include "audio/net.h"
 #include <windows.h>
+#include <io.h>
 #include <stdio.h>
 #include <algorithm>
 
@@ -1034,6 +1035,8 @@ static bool ReadSession(const Json& js, Session& s)
     s.id = js.AsInt(L"id", 0);
     s.name = js.AsString(L"name");
     s.autoRun = js.AsBool(L"autoRun", false);
+    s.resumeRunning = js.AsBool(L"resumeRunning", false);
+    s.wasRunning = js.AsBool(L"wasRunning", false);
     s.hotkey = ReadHotkey(js);
 
     const Json* blocks = js.Find(L"blocks");
@@ -1225,6 +1228,10 @@ static Json WriteSession(const Session& s)
     js.Set(L"id", Json::Num(s.id));
     js.Set(L"name", Json::Str(s.name));
     js.Set(L"autoRun", Json::Bool(s.autoRun));
+    // Written only when set, so a document that never used them reads the
+    // same as before, in this build, in an older one, and in the macOS one.
+    if (s.resumeRunning) js.Set(L"resumeRunning", Json::Bool(true));
+    if (s.wasRunning) js.Set(L"wasRunning", Json::Bool(true));
     WriteHotkey(js, s.hotkey);
 
     Json blocks = Json::Arr();
@@ -1471,6 +1478,9 @@ std::wstring SessionToText(const Session& s)
     // their sessions independently, so carrying one over would only collide.
     Session copy = s;
     copy.id = 0;
+    // Nor whether it happened to be running: that is about this machine's
+    // last run, and an imported session must not start itself at the next.
+    copy.wasRunning = false;
     doc.Set(L"session", WriteSession(copy));
     return doc.Serialise();
 }
@@ -1498,6 +1508,7 @@ bool SessionFromText(const std::wstring& text, Session& out, std::wstring* err)
         return false;
     }
     out.id = 0;                       // the store gives it one
+    out.wasRunning = false;           // see SessionToText
     if (out.name.empty()) out.name = L"Imported session";
     // A session whose every block was of a type this build does not know
     // would import as an empty one, which is worth saying rather than
@@ -1834,14 +1845,41 @@ bool SessionStore::Save(std::wstring* err) const
         return false;
     }
     std::wstring text = doc.Serialise();
-    fputws(text.c_str(), f);
-    fputwc(L'\n', f);
-    fclose(f);
+    // Every step checked before the swap, because the swap is only as safe as
+    // what it swaps in. A disk that fills up halfway leaves a short temporary
+    // file, and moving that over the real one would lose the very document
+    // the temporary file was there to protect. _commit puts it on the disk
+    // rather than in the cache, so a power cut just after cannot leave the
+    // new name pointing at nothing either.
+    bool wrote = fputws(text.c_str(), f) >= 0 && fputwc(L'\n', f) != WEOF;
+    wrote = fflush(f) == 0 && wrote;
+    wrote = _commit(_fileno(f)) == 0 && wrote;
+    wrote = fclose(f) == 0 && wrote;
+    if (!wrote)
+    {
+        DeleteFileW(tmp.c_str());
+        if (err) *err = L"Could not write " + tmp + L", so the sessions were not "
+                        L"saved. The disk may be full.";
+        return false;
+    }
 
-    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING))
+    if (!MoveFileExW(tmp.c_str(), path.c_str(),
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
     {
         if (err) *err = L"Could not replace " + path;
         return false;
     }
     return true;
+}
+
+std::wstring StartupText(const Session& s)
+{
+    if (s.autoRun) return L"At startup";
+    if (s.resumeRunning) return L"If it was running";
+    return L"";
+}
+
+bool StartsAtLaunch(const Session& s)
+{
+    return s.autoRun || (s.resumeRunning && s.wasRunning);
 }

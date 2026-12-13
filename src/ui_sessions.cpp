@@ -171,7 +171,7 @@ void RefreshMainList()
 
         SetItemText(list, (int)i, 1, FormatW(L"%zu", s.blocks.size()));
         SetItemText(list, (int)i, 2, SessionRunning(s.id) ? L"Running" : L"Stopped");
-        SetItemText(list, (int)i, 3, s.autoRun ? L"At startup" : L"");
+        SetItemText(list, (int)i, 3, StartupText(s));
         SetItemText(list, (int)i, 4, s.hotkey.Set() ? HotkeyScopeText(s.hotkey) : L"");
     }
     SelectIndex(list, keep < 0 ? 0 : keep);
@@ -506,6 +506,10 @@ static void CmdUndoSession(HWND dlg)
     // sessions sharing one would be two sessions nothing could tell apart.
     // Written back into the record, so a redo can still find it.
     if (g_store.ById(r.session.id)) r.session.id = g_store.NewId();
+    // Whether it was running does not come back, and that includes the mark
+    // Resume at Startup goes by: a restored session must not start itself at
+    // the next launch because of a run it had before it was deleted.
+    r.session.wasRunning = false;
 
     // No position is recorded for a session, unlike a block: the list is kept
     // in name order, so where it lands is decided by what it is called.
@@ -645,6 +649,20 @@ static void CmdAutoRun(HWND dlg)
     Session* s = SelectedSession();
     if (!s) return;
     s->autoRun = !s->autoRun;
+    if (s->autoRun) s->resumeRunning = false;    // "always" says it all
+    SaveStore(dlg);
+    RefreshMainList();
+}
+
+// Marks the focused session to be started when FastRoute launches only if it
+// was running when FastRoute last exited. Exclusive with Run at Startup, the
+// one being "always" and this "only if".
+static void CmdResume(HWND dlg)
+{
+    Session* s = SelectedSession();
+    if (!s) return;
+    s->resumeRunning = !s->resumeRunning;
+    if (s->resumeRunning) s->autoRun = false;
     SaveStore(dlg);
     RefreshMainList();
 }
@@ -744,7 +762,7 @@ INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         AddColumn(list, 0, L"Session", 230);
         AddColumn(list, 1, L"Blocks", 70);
         AddColumn(list, 2, L"Status", 90);
-        AddColumn(list, 3, L"Startup", 70);
+        AddColumn(list, 3, L"Startup", 110);
         AddColumn(list, 4, L"Hotkey", 110);
 
         ListKeys keys;
@@ -797,6 +815,7 @@ INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_SESSION_STOP:    CmdStop(dlg);   return TRUE;
         case IDM_SESSION_TOGGLE:  CmdToggle(dlg); return TRUE;
         case IDM_SESSION_AUTORUN: CmdAutoRun(dlg); return TRUE;
+        case IDM_SESSION_RESUME:  CmdResume(dlg); return TRUE;
         case IDM_SESSION_HOTKEY:  CmdSessionHotkey(dlg); return TRUE;
         case IDM_SESSION_OPENDIR: CmdOpenRecordFolder(dlg); return TRUE;
         case IDM_SESSION_RENAME:  CmdRename(dlg); return TRUE;
@@ -854,6 +873,8 @@ INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         Session* s = SelectedSession();
         CheckMenuItem(reinterpret_cast<HMENU>(wp), IDM_SESSION_AUTORUN,
                       MF_BYCOMMAND | ((s && s->autoRun) ? MF_CHECKED : MF_UNCHECKED));
+        CheckMenuItem(reinterpret_cast<HMENU>(wp), IDM_SESSION_RESUME,
+                      MF_BYCOMMAND | ((s && s->resumeRunning) ? MF_CHECKED : MF_UNCHECKED));
         ScheduleEvent* e = SelectedEvent();
         CheckMenuItem(reinterpret_cast<HMENU>(wp), IDM_SCHED_TOGGLE,
                       MF_BYCOMMAND | ((e && e->enabled) ? MF_CHECKED : MF_UNCHECKED));
@@ -898,6 +919,7 @@ INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         enabled[IDM_SESSION_RUN]     = has && !running;
         enabled[IDM_SESSION_STOP]    = has && running;
         enabled[IDM_SESSION_AUTORUN] = has;
+        enabled[IDM_SESSION_RESUME]  = has;
         enabled[IDM_SESSION_HOTKEY]  = has;
         enabled[IDM_SESSION_OPENDIR] = has;
         enabled[IDM_SESSION_RENAME]  = has;
@@ -905,6 +927,7 @@ INT_PTR CALLBACK MainDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
 
         std::map<UINT, bool> checked;
         checked[IDM_SESSION_AUTORUN] = has && s->autoRun;
+        checked[IDM_SESSION_RESUME]  = has && s->resumeRunning;
 
         ShowContextMenu(dlg, IDR_MAIN_CTX, CtxMenuPoint(ctl, lp),
                         has ? IDM_SESSION_OPEN : 0, enabled, &checked);

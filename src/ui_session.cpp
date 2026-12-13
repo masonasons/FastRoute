@@ -315,6 +315,7 @@ static std::wstring SessionStateLine(int sessionId)
 
     if (off) line += FormatW(L"  %zu of %zu blocks disabled.", off, s->blocks.size());
     if (s->autoRun) line += L"  Runs at startup.";
+    else if (s->resumeRunning) line += L"  Resumes at startup if it was running.";
     return line;
 }
 
@@ -423,14 +424,27 @@ static void CmdRenameBlock(HWND dlg)
 
     int i = SelectedBlock(dlg);
     if (i < 0 || (size_t)i >= s->blocks.size()) return;
-    Block& b = s->blocks[(size_t)i];
 
     // Starts from whatever it is called now, so renaming a block that has
-    // never been named begins from its type rather than from nothing.
-    std::wstring name = b.label.empty() ? b.TypeName() : b.label;
+    // never been named begins from its type rather than from nothing. The
+    // prompt takes an empty name, which is how a name is cleared - it said so
+    // and then refused one, asking for a name to be typed.
+    std::wstring name = s->blocks[(size_t)i].label.empty()
+                            ? s->blocks[(size_t)i].TypeName()
+                            : s->blocks[(size_t)i].label;
+    const std::wstring wasType = s->blocks[(size_t)i].typeId;
     if (!PromptForName(dlg, L"Rename Block",
-                       L"Block &name (leave empty for the block type):", name))
+                       L"Block &name (leave empty for the block type):", name,
+                       true))
         return;
+
+    // Found again: the prompt is modal, but a global hotkey still runs under
+    // it, and a block toggled or a session started from one can have changed
+    // the document while the name was being typed.
+    s = g_store.ById(id);
+    if (!s || (size_t)i >= s->blocks.size() || s->blocks[(size_t)i].typeId != wasType)
+        return;
+    Block& b = s->blocks[(size_t)i];
 
     name = Trim(name);
     const BlockType* t = FindBlockType(b.typeId);
@@ -870,6 +884,21 @@ static void CmdAutoRun(HWND dlg)
     Session* s = g_store.ById(id);
     if (!s) return;
     s->autoRun = !s->autoRun;
+    if (s->autoRun) s->resumeRunning = false;    // "always" says it all
+    std::wstring err;
+    if (!g_store.Save(&err)) ErrorBox(dlg, err);
+    RefreshSessionWindow(id);
+    RefreshMainList();
+}
+
+// Started at launch only if it was running when FastRoute last exited.
+static void CmdResume(HWND dlg)
+{
+    int id = SessionIdOf(dlg);
+    Session* s = g_store.ById(id);
+    if (!s) return;
+    s->resumeRunning = !s->resumeRunning;
+    if (s->resumeRunning) s->autoRun = false;
     std::wstring err;
     if (!g_store.Save(&err)) ErrorBox(dlg, err);
     RefreshSessionWindow(id);
@@ -959,6 +988,7 @@ static INT_PTR CALLBACK SessionDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_SESS_STOP:    StopSession(SessionIdOf(dlg)); return TRUE;
         case IDM_SESS_TOGGLE:  CmdToggle(dlg);      return TRUE;
         case IDM_SESSION_AUTORUN: CmdAutoRun(dlg);   return TRUE;
+        case IDM_SESSION_RESUME:  CmdResume(dlg);    return TRUE;
         case IDM_SESSION_EXPORT:
         {
             // The session this window is showing, not whatever the main
@@ -993,6 +1023,8 @@ static INT_PTR CALLBACK SessionDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         Session* s = g_store.ById(SessionIdOf(dlg));
         CheckMenuItem(reinterpret_cast<HMENU>(wp), IDM_SESSION_AUTORUN,
                       MF_BYCOMMAND | ((s && s->autoRun) ? MF_CHECKED : MF_UNCHECKED));
+        CheckMenuItem(reinterpret_cast<HMENU>(wp), IDM_SESSION_RESUME,
+                      MF_BYCOMMAND | ((s && s->resumeRunning) ? MF_CHECKED : MF_UNCHECKED));
         NameUndoItems(reinterpret_cast<HMENU>(wp), g_blockUndo[SessionIdOf(dlg)],
                       IDM_BLOCK_UNDO, IDM_BLOCK_REDO);
         break;
@@ -1012,9 +1044,11 @@ static INT_PTR CALLBACK SessionDlgProc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
         enabled[IDM_SESS_RUN]  = !running;
         enabled[IDM_SESS_STOP] = running;
         enabled[IDM_SESSION_AUTORUN] = true;
+        enabled[IDM_SESSION_RESUME]  = true;
 
         std::map<UINT, bool> checked;
         checked[IDM_SESSION_AUTORUN] = s->autoRun;
+        checked[IDM_SESSION_RESUME]  = s->resumeRunning;
 
         if (ctl == list)
         {

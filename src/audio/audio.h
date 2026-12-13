@@ -237,6 +237,20 @@ public:
     size_t Read(float* dst, size_t frames);   // resamples; zero-fills shortfall
     void PrimeSilence(size_t frames);
     size_t Count();
+
+    // A ring between two sound cards rather than in front of a network: a
+    // capture device, a loopback, or a second output fed by the master.
+    //
+    // The drift correction is engaged once the depth has sat well outside
+    // where it belongs for a few seconds running, which is what two crystals
+    // a few parts per million apart do. Without that, the only way it engaged
+    // was a rate a whole percent out - so between two ordinary devices it
+    // never did, and the depth crept to the ceiling (latency rising the whole
+    // time) and dropped audio, or crept to nothing and clicked, and did it
+    // again every minute or so for as long as the session ran. Network and
+    // stream rings, whose depth moves by a packet all the time, keep the more
+    // cautious rule. Found and fixed in the macOS build first.
+    void SetHoldDrift(bool on);
     // Depth seen at the last read, which is how old the audio handed out then
     // was. Sampling Count() from another thread just races the drain.
     size_t Depth() const { return m_depth.load(); }
@@ -271,6 +285,13 @@ private:
     // Measurement window: totals, not per-read means. See Ring::Read.
     unsigned long long m_measIn = 0, m_measOut = 0;
     float m_hist[kChannels] = { 0.0f };   // frame before the read position
+
+    // Drift hold; see SetHoldDrift. Depth while measuring, to tell drift from
+    // jitter, and how many windows running it has been well off.
+    bool m_holdDrift = false;
+    double m_depthSum = 0.0;
+    unsigned m_depthReads = 0;
+    unsigned m_offWindows = 0;
 
     std::atomic<unsigned> m_glitches{ 0 };
     std::atomic<unsigned long long> m_framesIn{ 0 }, m_framesOut{ 0 };
@@ -317,7 +338,12 @@ protected:
         : m_rate(rate), m_prime((size_t)PrimeFramesFor(rate)),
           m_ring((size_t)RingFramesFor(rate),
                  (size_t)MaxBacklogFor(rate),
-                 (size_t)TargetBacklogFor(rate)) {}
+                 (size_t)TargetBacklogFor(rate))
+    {
+        // A capture from a device or a loopback: a sound card's clock on the
+        // far side, so the drift is held rather than left to creep.
+        m_ring.SetHoldDrift(true);
+    }
 
     // A network stream needs far more cushion than a sound card: it arrives in
     // bursts, over a link that stalls, from a clock nobody here controls.
@@ -577,6 +603,9 @@ public:
 class DeviceRenderer : public Renderer
 {
 public:
+    // A second output is fed by the master's clock and drained by its own
+    // device's, which is the same two-crystal problem a capture has.
+    DeviceRenderer() { m_ring.SetHoldDrift(true); }
     ~DeviceRenderer() { Stop(); }
     bool Start(const std::wstring& endpointId, int rate, SourceFn source,
                std::wstring* err) override;

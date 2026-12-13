@@ -416,3 +416,4 @@
 #define IDM_SESSION_REDO        40043
 #define IDM_BLOCK_UNDO          40044
 #define IDM_BLOCK_REDO          40045
+#define IDM_SESSION_RESUME      40046

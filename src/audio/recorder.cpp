@@ -254,8 +254,12 @@ public:
 
     void Stop() override
     {
-        if (!m_running) return;
-        m_running = false;
+        // Under the lock, for the same lost-wakeup reason as RecordSink::Stop.
+        {
+            std::lock_guard<std::mutex> g(m_lock);
+            if (!m_running) return;
+            m_running = false;
+        }
         m_wake.notify_all();
         if (m_thread.joinable()) m_thread.join();
         Close();
@@ -1033,7 +1037,10 @@ bool RecordSink::Start(const RecordSettings& s, int rate, std::wstring* err)
     if (!m_openOk)
     {
         g.unlock();
-        m_running = false;
+        {
+            std::lock_guard<std::mutex> q(m_lock);   // see Stop()
+            m_running = false;
+        }
         m_wake.notify_all();
         if (m_thread.joinable()) m_thread.join();
         if (err) *err = m_openErr;
@@ -1054,7 +1061,15 @@ void RecordSink::Write(const float* buf, size_t frames)
 
 void RecordSink::Stop()
 {
-    if (!m_running.exchange(false)) return;
+    // Cleared under the queue's lock: the writer tests m_running under that
+    // lock before it sleeps, so clearing it outside could land between the
+    // test and the sleep, and the wakeup would be lost - leaving join() below
+    // waiting for ever, because Write() no longer queues anything once this is
+    // false.
+    {
+        std::lock_guard<std::mutex> g(m_lock);
+        if (!m_running.exchange(false)) return;
+    }
     m_wake.notify_all();
     if (m_thread.joinable()) m_thread.join();
 }
